@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { CHAR_HD_SCALE, toCssSize } from '../gfx/CrispVisuals';
+import { CHAR_HD_SCALE, toCssSize, fitShortLandscapeGutter } from '../gfx/CrispVisuals';
 import { CHAR_IDLE_FRAME, TILE_SIZE, TileIndex } from '../gfx/PixelArtGenerator';
 import { bindRawPointerBridge } from '../input/rawPointerBridge';
 import { MEDAL_LABELS, MedalRank, gameState } from '../state/gameState';
@@ -56,6 +56,7 @@ export class ArcheryMinigame extends Phaser.Scene {
     this.cameras.main.setBackgroundColor('#c4a974');
     this.input.setTopOnly(false);
     this.fitViewport(this.scale.width, this.scale.height);
+    this.scale.refresh();
 
     const onResize = (gameSize: Phaser.Structs.Size) => {
       this.fitViewport(gameSize.width, gameSize.height);
@@ -185,6 +186,7 @@ export class ArcheryMinigame extends Phaser.Scene {
     const cssZoom = rawZoom >= 1 ? Math.max(1, Math.floor(rawZoom)) : rawZoom;
     cam.setZoom(cssZoom * dpr);
     cam.centerOn(STAGE_W / 2, STAGE_H / 2 + 18);
+    fitShortLandscapeGutter(cam, STAGE_W, STAGE_H / 2 + 18);
   }
 
   private spawnTargetAt(x: number, y: number, speed: number): void {

@@ -1,8 +1,9 @@
 import Phaser from 'phaser';
-import { CHAR_HD_SCALE, toCssSize } from '../gfx/CrispVisuals';
+import { CHAR_HD_SCALE, toCssSize, fitShortLandscapeGutter } from '../gfx/CrispVisuals';
 import { CHAR_IDLE_FRAME, TILE_SIZE, TileIndex } from '../gfx/PixelArtGenerator';
 import { MEDAL_LABELS, MedalRank, gameState } from '../state/gameState';
 import { HudUI } from '../ui/HudUI';
+import { bindRawPointerBridge } from '../input/rawPointerBridge';
 import { clearStaleTitleOrOpeningHud, stopOtherScenes } from '../scenes/exclusiveScene';
 
 const STAGE_W = 528;
@@ -53,6 +54,7 @@ export class WhackMinigame extends Phaser.Scene {
     this.cameras.main.setBackgroundColor('#261611');
     this.input.setTopOnly(false);
     this.fitViewport(this.scale.width, this.scale.height);
+    this.scale.refresh();
 
     const onResize = (gameSize: Phaser.Structs.Size) => {
       this.fitViewport(gameSize.width, gameSize.height);
@@ -120,11 +122,6 @@ export class WhackMinigame extends Phaser.Scene {
 
         popContainer.add([spr, tagBg, tagText]);
 
-        const hitZone = this.add
-          .rectangle(cx, cy, 148, 132, 0xffffff, 0.001)
-          .setDepth(30)
-          .setInteractive({ useHandCursor: true, pixelPerfect: false });
-
         const cell: WindowCell = {
           x: cx,
           y: cy,
@@ -135,10 +132,22 @@ export class WhackMinigame extends Phaser.Scene {
           tagText
         };
 
-        hitZone.on('pointerdown', () => this.onWhackCell(cell));
         this.cells.push(cell);
       }
     }
+
+    // Fresh client→world hits — survives canvas translate without vv scroll
+    bindRawPointerBridge(this, {
+      onDown: (wx, wy) => {
+        if (this.isEnded) return;
+        for (const cell of this.cells) {
+          if (Math.abs(wx - cell.x) <= 74 && Math.abs(wy - cell.y) <= 66) {
+            this.onWhackCell(cell);
+            return;
+          }
+        }
+      }
+    });
 
     this.spawnTimer = this.time.addEvent({
       delay: 680,
@@ -184,6 +193,7 @@ export class WhackMinigame extends Phaser.Scene {
     const cssZoom = rawZoom >= 1 ? Math.max(1, Math.floor(rawZoom)) : rawZoom;
     cam.setZoom(cssZoom * dpr);
     cam.centerOn(STAGE_W / 2, STAGE_H / 2 + 18);
+    fitShortLandscapeGutter(cam, STAGE_W, STAGE_H / 2 + 18);
   }
 
   private refreshTopBar(): void {

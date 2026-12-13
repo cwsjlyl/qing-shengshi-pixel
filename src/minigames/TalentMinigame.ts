@@ -1,8 +1,9 @@
 import Phaser from 'phaser';
-import { CHAR_HD_SCALE, toCssSize } from '../gfx/CrispVisuals';
+import { CHAR_HD_SCALE, toCssSize, fitShortLandscapeGutter } from '../gfx/CrispVisuals';
 import { CHAR_IDLE_FRAME, TILE_SIZE, TileIndex } from '../gfx/PixelArtGenerator';
 import { MEDAL_LABELS, MedalRank, gameState } from '../state/gameState';
 import { HudUI } from '../ui/HudUI';
+import { bindRawPointerBridge } from '../input/rawPointerBridge';
 import { clearStaleTitleOrOpeningHud, stopOtherScenes } from '../scenes/exclusiveScene';
 
 const STAGE_W = 528;
@@ -105,6 +106,7 @@ export class TalentMinigame extends Phaser.Scene {
     this.cameras.main.setBackgroundColor('#261812');
     this.input.setTopOnly(false);
     this.fitViewport(this.scale.width, this.scale.height);
+    this.scale.refresh();
 
     const onResize = (gameSize: Phaser.Structs.Size) => {
       this.fitViewport(gameSize.width, gameSize.height);
@@ -144,10 +146,9 @@ export class TalentMinigame extends Phaser.Scene {
     for (const slot of POST_SLOTS) {
       const fill = slot.isRejectZone ? 0x4a2420 : 0x3b2a1c;
       const stroke = slot.isRejectZone ? 0xd96b5c : 0xe8ba4b;
-      const box = this.add
+      this.add
         .rectangle(slot.x, slot.y, 156, 86, fill, 0.95)
-        .setStrokeStyle(2, stroke)
-        .setInteractive({ useHandCursor: true, pixelPerfect: false });
+        .setStrokeStyle(2, stroke);
 
       this.add
         .text(slot.x, slot.y - 20, slot.title, {
@@ -166,11 +167,6 @@ export class TalentMinigame extends Phaser.Scene {
           fontStyle: 'bold'
         })
         .setOrigin(0.5);
-
-      box.on('pointerdown', () => {
-        if (this.finished || !this.selectedCandidateId) return;
-        this.assignCandidateToSlot(this.selectedCandidateId, slot.id);
-      });
     }
 
     this.add
@@ -184,8 +180,6 @@ export class TalentMinigame extends Phaser.Scene {
       this.createCandidateCard(cand, cx, cy);
     });
 
-    const pointerWorld = (p: Phaser.Input.Pointer) =>
-      this.cameras.main.getWorldPoint(p.x, p.y);
     const hitCardId = (wx: number, wy: number): string | null => {
       let best: string | null = null;
       let bestDist = 58;
@@ -203,26 +197,19 @@ export class TalentMinigame extends Phaser.Scene {
       });
       return best;
     };
-    this.input.on('pointerdown', (p: Phaser.Input.Pointer) => {
-      if (this.finished) return;
-      const w = pointerWorld(p);
-      const id = hitCardId(w.x, w.y);
-      if (!id) return;
-      const cont = this.cardContainers.get(id);
-      if (!cont) return;
-      this.draggingId = id;
-      this.dragOffX = cont.x - w.x;
-      this.dragOffY = cont.y - w.y;
-      this.selectCandidate(id);
-      cont.setDepth(40);
-    });
-    this.input.on('pointermove', (p: Phaser.Input.Pointer) => {
-      if (this.finished || !this.draggingId) return;
-      const cont = this.cardContainers.get(this.draggingId);
-      if (!cont) return;
-      const w = pointerWorld(p);
-      cont.setPosition(w.x + this.dragOffX, w.y + this.dragOffY);
-    });
+
+    const hitSlotId = (wx: number, wy: number): string | null => {
+      for (const slot of POST_SLOTS) {
+        if (Math.abs(wx - slot.x) <= 78 && Math.abs(wy - slot.y) <= 43) {
+          return slot.id;
+        }
+      }
+      return null;
+    };
+
+    const hitSubmit = (wx: number, wy: number): boolean =>
+      Math.abs(wx - 478) <= 43 && Math.abs(wy - 314) <= 50;
+
     const endCardDrag = () => {
       if (!this.draggingId) return;
       const id = this.draggingId;
@@ -245,13 +232,45 @@ export class TalentMinigame extends Phaser.Scene {
         this.returnCardToTray(id);
       }
     };
-    this.input.on('pointerup', endCardDrag);
-    this.input.on('pointerupoutside', endCardDrag);
 
-    const submitBtn = this.add
+    // Fresh getBoundingClientRect path — survives canvas translate without vv scroll
+    bindRawPointerBridge(this, {
+      onDown: (wx, wy) => {
+        if (this.finished) return;
+        const cardId = hitCardId(wx, wy);
+        if (cardId) {
+          const cont = this.cardContainers.get(cardId);
+          if (!cont) return;
+          this.draggingId = cardId;
+          this.dragOffX = cont.x - wx;
+          this.dragOffY = cont.y - wy;
+          this.selectCandidate(cardId);
+          cont.setDepth(40);
+          return;
+        }
+        if (hitSubmit(wx, wy)) {
+          this.evaluateRoster();
+          return;
+        }
+        const slotId = hitSlotId(wx, wy);
+        if (slotId && this.selectedCandidateId) {
+          this.assignCandidateToSlot(this.selectedCandidateId, slotId);
+        }
+      },
+      onMove: (wx, wy) => {
+        if (this.finished || !this.draggingId) return;
+        const cont = this.cardContainers.get(this.draggingId);
+        if (!cont) return;
+        cont.setPosition(wx + this.dragOffX, wy + this.dragOffY);
+      },
+      onUp: () => {
+        endCardDrag();
+      }
+    });
+
+    this.add
       .rectangle(478, 314, 86, 100, 0xd19924, 1)
-      .setStrokeStyle(2, 0xfff0b3)
-      .setInteractive({ useHandCursor: true, pixelPerfect: false });
+      .setStrokeStyle(2, 0xfff0b3);
 
     this.add
       .text(478, 314, '呈交\n任用\n名單', {
@@ -261,12 +280,6 @@ export class TalentMinigame extends Phaser.Scene {
         align: 'center'
       })
       .setOrigin(0.5);
-
-    submitBtn.on('pointerdown', () => {
-      if (!this.finished) {
-        this.evaluateRoster();
-      }
-    });
 
     const ui = this.registry.get('ui') as HudUI;
     ui.setNavigationHandlers({
@@ -293,6 +306,7 @@ export class TalentMinigame extends Phaser.Scene {
     const cssZoom = rawZoom >= 1 ? Math.max(1, Math.floor(rawZoom)) : rawZoom;
     cam.setZoom(cssZoom * dpr);
     cam.centerOn(STAGE_W / 2, STAGE_H / 2 + 18);
+    fitShortLandscapeGutter(cam, STAGE_W, STAGE_H / 2 + 18);
   }
 
   private createCandidateCard(cand: CandidateDef, x: number, y: number): void {

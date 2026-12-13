@@ -1129,3 +1129,36 @@ body {
 #hud-overlay {
   pointer-events: none;
 }
+
+/* t232：手機橫向（矮橫向，高 ≤ 520）小遊戲期間，右上「證據簿／設定」改為右側直排，
+   右下「重試／返回地圖」改為右側直排並收窄，避免遮住職位、標靶、呈交按鈕。
+   其他畫面（iPad 直橫、手機直向、電腦）不受影響。 */
+@media (max-height: 520px) and (orientation: landscape) {
+  #hud-overlay:has(.minigame-bar) #hud-top-right {
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 6px;
+    top: max(6px, env(safe-area-inset-top, 6px));
+    right: max(6px, env(safe-area-inset-right, 6px));
+  }
+  #hud-overlay:has(.minigame-bar) #hud-top-right .settings-fab {
+    padding: 5px 9px;
+    font-size: 12px;
+  }
+  .minigame-bar {
+    right: max(6px, env(safe-area-inset-right, 6px));
+    bottom: max(6px, env(safe-area-inset-bottom, 6px));
+    max-width: 92px;
+    padding: 4px;
+  }
+  .minigame-bar-actions {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 4px;
+  }
+  .minigame-bar-actions .pixel-btn {
+    padding: 6px 6px;
+    font-size: 12px;
+    white-space: nowrap;
+  }
+}

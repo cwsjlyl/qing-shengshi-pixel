@@ -1667,7 +1667,8 @@ export class HudUI {
   }): void {
     this.clearActiveKeyListener();
     this.hideMinimap();
-    this.isPanelModalOpen = true;
+    // 小遊戲進行中唔當 modal：畫布要收觸控。Explore 已由 stopOtherScenes 停低。
+    this.isPanelModalOpen = false;
     this.resetInputState();
 
     this.mainLayer.innerHTML = `
