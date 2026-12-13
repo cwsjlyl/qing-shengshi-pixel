@@ -94,6 +94,46 @@ if (window.visualViewport) {
   window.visualViewport.addEventListener('scroll', syncGameToVisualViewport);
 }
 
+/** Parent-page / iframe scroll and soft UI chrome often move the canvas
+ *  without firing visualViewport. Keep Phaser canvasBounds in sync. */
+function refreshCanvasBoundsOnly(): void {
+  try {
+    game.scale.refresh();
+  } catch {
+    // ignore during teardown
+  }
+}
+
+window.addEventListener('scroll', refreshCanvasBoundsOnly, true);
+document.addEventListener('scroll', refreshCanvasBoundsOnly, true);
+window.addEventListener('focus', refreshCanvasBoundsOnly);
+window.addEventListener('pageshow', refreshCanvasBoundsOnly);
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible') refreshCanvasBoundsOnly();
+});
+// Lightweight mismatch poll: catches translate / Google Sites chrome without vv events
+window.setInterval(() => {
+  try {
+    const canvas = game.canvas;
+    if (!canvas) return;
+    const rect = canvas.getBoundingClientRect();
+    const bounds = game.scale.canvasBounds as
+      | { x: number; y: number; width: number; height: number }
+      | undefined;
+    if (
+      !bounds ||
+      Math.abs(bounds.x - rect.left) > 0.5 ||
+      Math.abs(bounds.y - rect.top) > 0.5 ||
+      Math.abs(bounds.width - rect.width) > 0.5 ||
+      Math.abs(bounds.height - rect.height) > 0.5
+    ) {
+      game.scale.refresh();
+    }
+  } catch {
+    // ignore
+  }
+}, 500);
+
 // 正式部署環境啟用課堂離線與二次秒開快取（兼容 Google Sites iframe 權限防護）
 if (window.__CLASSROOM_PROD__ && 'serviceWorker' in navigator) {
   window.addEventListener('load', () => {

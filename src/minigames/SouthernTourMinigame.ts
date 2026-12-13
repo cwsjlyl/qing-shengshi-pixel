@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { toCssSize } from '../gfx/CrispVisuals';
+import { toCssSize, fitShortLandscapeGutter } from '../gfx/CrispVisuals';
 import { TILE_SIZE, TileIndex } from '../gfx/PixelArtGenerator';
 import { bindRawPointerBridge } from '../input/rawPointerBridge';
 import { MEDAL_LABELS, MedalRank, gameState } from '../state/gameState';
@@ -78,6 +78,7 @@ export class SouthernTourMinigame extends Phaser.Scene {
     this.cameras.main.setBackgroundColor('#216878');
     this.input.setTopOnly(false);
     this.fitViewport(this.scale.width, this.scale.height);
+    this.scale.refresh();
 
     const onResize = (gameSize: Phaser.Structs.Size) => {
       this.fitViewport(gameSize.width, gameSize.height);
@@ -248,6 +249,7 @@ export class SouthernTourMinigame extends Phaser.Scene {
     const cssZoom = rawZoom >= 1 ? Math.max(1, Math.floor(rawZoom)) : rawZoom;
     cam.setZoom(cssZoom * dpr);
     cam.centerOn(STAGE_W / 2, STAGE_H / 2 + 18);
+    fitShortLandscapeGutter(cam, STAGE_W, STAGE_H / 2 + 18);
   }
 
   private applyVoyageTransition(idx: number): void {

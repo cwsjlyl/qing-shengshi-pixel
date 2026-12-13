@@ -1,24 +1,38 @@
 import Phaser from 'phaser';
 
-const loadingScenes = new Set<string>();
+const loadingPromises = new Map<string, Promise<void>>();
 
 /**
  * 動態懶加載（Dynamic import）小遊戲場景：
  * 首屏開啟時無需下載與解析四個小遊戲程式碼，待玩家走近挑戰桌觸發時才即時載入並註冊場景。
+ * 載入中重複觸發會等待同一 Promise，不會靜默失敗；import 後一律用 game.scene.start，
+ * 唔依賴 host Explore 仍然 active。
  */
 export async function launchMinigameScene(
   hostScene: Phaser.Scene,
   sceneKey: string
 ): Promise<void> {
-  if (loadingScenes.has(sceneKey)) return;
+  const game = hostScene.game;
 
-  if (hostScene.scene.get(sceneKey)) {
-    hostScene.scene.start(sceneKey);
+  if (game.scene.getScene(sceneKey)) {
+    game.scene.start(sceneKey);
     return;
   }
 
-  loadingScenes.add(sceneKey);
-  try {
+  const existing = loadingPromises.get(sceneKey);
+  if (existing) {
+    try {
+      await existing;
+    } catch {
+      // 第一次載入失敗時下面會再試
+    }
+    if (game.scene.getScene(sceneKey)) {
+      game.scene.start(sceneKey);
+    }
+    return;
+  }
+
+  const loadPromise = (async () => {
     let SceneCtor: Phaser.Types.Scenes.SceneType | null = null;
     switch (sceneKey) {
       case 'TalentMinigame': {
@@ -41,15 +55,22 @@ export async function launchMinigameScene(
         SceneCtor = mod.SouthernTourMinigame;
         break;
       }
+      default:
+        throw new Error(`未知小遊戲場景：${sceneKey}`);
     }
 
-    if (SceneCtor && !hostScene.scene.get(sceneKey)) {
-      hostScene.scene.add(sceneKey, SceneCtor, false);
+    if (SceneCtor && !game.scene.getScene(sceneKey)) {
+      game.scene.add(sceneKey, SceneCtor, false);
     }
-    if (hostScene.sys.isActive()) {
-      hostScene.scene.start(sceneKey);
+  })();
+
+  loadingPromises.set(sceneKey, loadPromise);
+  try {
+    await loadPromise;
+    if (game.scene.getScene(sceneKey)) {
+      game.scene.start(sceneKey);
     }
   } finally {
-    loadingScenes.delete(sceneKey);
+    loadingPromises.delete(sceneKey);
   }
 }

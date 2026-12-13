@@ -49,6 +49,53 @@ export function toCssSize(
   };
 }
 
+/**
+ * t232：手機橫向（矮橫向：CSS 高 ≤ 520 且闊 > 高）小遊戲。
+ * 右側直排「證據簿／設定」及「重試／返回地圖」佔用右側約 84 CSS px；
+ * 若舞台右邊伸入該範圍，就按比例縮細並向左移，令按鈕唔遮住職位、標靶、呈交按鈕。
+ * 以畫布實際顯示尺寸換算 CSS px（唔依賴 fitViewport 內可能除咗 DPR 嘅 w／h）。
+ * 其他畫面唔改。
+ */
+export function fitShortLandscapeGutter(
+  cam: Phaser.Cameras.Scene2D.Camera,
+  stageW: number,
+  centerY: number
+): void {
+  const canvas = cam.scene.game.canvas;
+  const rect = canvas.getBoundingClientRect();
+  const scaleW = cam.scene.scale.width || canvas.width;
+  const scaleH = cam.scene.scale.height || canvas.height;
+  if (!(rect.width > 0 && rect.height > 0 && scaleW > 0 && scaleH > 0)) return;
+  const kx = rect.width / scaleW;
+  const ky = rect.height / scaleH;
+  const cssW = rect.width;
+  const cssH = rect.height;
+  if (!(cssH <= 520 && cssW > cssH)) return;
+  const z = cam.zoom * kx; // CSS px per world unit
+  if (!(z > 0)) return;
+  const safeLeft = 6;
+  const safeRight = cssW - 84;
+  const stageLeft = cssW / 2 + (0 - cam.midPoint.x) * z;
+  const stageRight = cssW / 2 + (stageW - cam.midPoint.x) * z;
+  if (stageRight <= safeRight + 0.5) return;
+  let zoom = z;
+  const avail = safeRight - safeLeft;
+  if (stageRight - stageLeft > avail) {
+    zoom = z * (avail / (stageRight - stageLeft));
+  }
+  const half = (stageW / 2) * zoom;
+  const newLeft = cssW / 2 - half;
+  const newRight = cssW / 2 + half;
+  let shift = 0;
+  if (newRight > safeRight) shift = safeRight - newRight;
+  if (newLeft + shift < safeLeft) shift = safeLeft - newLeft;
+  // cam.zoom 與 CSS 比例：cssPerWorld = cam.zoom * kx
+  cam.setZoom(zoom / kx);
+  // 畫面左移 shift（負數）等於鏡頭中心向右移 -shift / zoom
+  cam.centerOn(stageW / 2 - shift / zoom, centerY);
+  void ky;
+}
+
 export function installCrispChineseTextPatch(): void {
   if (crispTextPatched) return;
   crispTextPatched = true;
